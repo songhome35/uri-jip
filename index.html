@@ -45,6 +45,14 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .tabs button{flex:1;border:0;border-radius:10px;min-height:44px;background:none;color:#fff;font-size:16px;font-weight:500}
 .tabs button[aria-pressed=true]{background:#fff;color:#1d3557}
 .stats[hidden]{display:none}
+.band{background:var(--card);border:1px solid var(--line);border-left:7px solid var(--mid);border-radius:14px;padding:8px 12px;margin:16px 0 0;display:flex;flex-direction:column;gap:6px}
+.band[hidden]{display:none}
+.bday{display:flex;gap:10px;align-items:baseline}
+.bday>b{flex:none;font:400 18px/1.3 Jua,sans-serif;min-width:36px}
+.bday>b.late{color:var(--hi)}
+.bitems{display:flex;flex-wrap:wrap;gap:4px 6px}
+.bi{border:0;background:var(--bg);border-radius:8px;padding:4px 10px;min-height:36px;font-size:14px;text-align:start;overflow-wrap:anywhere}
+.bi.ch{outline:1.5px dashed var(--line);outline-offset:-1.5px}
 </style>
 <header class="top"><div class="wrap">
   <h1>우리집 계획표</h1>
@@ -57,6 +65,7 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
   </div>
   <div class="sync" id="sync">불러오는 중…</div>
 </div></header>
+<div class="wrap"><div class="band" id="band" aria-label="오늘·내일 알림" hidden></div></div>
 
 <style>
 .add{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:16px 0;box-shadow:0 2px 10px rgba(20,33,58,.06)}
@@ -191,11 +200,16 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .ev .m{font-size:13px;color:var(--mut);display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px}
 .ev.chore{border-left-style:dashed;cursor:default}
 .gdate{font-size:14px;color:var(--mut);margin:14px 2px 6px;font-weight:500}
+.icsbox{margin:14px 0 0;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:8px}
+.icsbtn{width:100%;min-height:46px;border-radius:12px;border:0;background:var(--navy);color:#fff;font-weight:700;font-size:15px;padding:0 12px}
+.icsbtn[hidden]{display:none}
 </style>
 <section class="wrap" id="calView" hidden>
   <div class="calbar"><h2 id="calTitle"></h2><button class="nav" id="prevM" type="button" aria-label="이전 달">‹</button><button class="nav txt" id="todayM" type="button">오늘</button><button class="nav" id="nextM" type="button" aria-label="다음 달">›</button></div>
   <div class="grid" id="calGrid"></div>
   <div class="legend"><span data-w="아빠"><i></i>아빠</span><span data-w="엄마"><i></i>엄마</span><span data-w="같이"><i></i>같이</span><span data-w="가족"><i></i>가족 전체</span><span>□ 집안일 마감</span></div>
+  <div class="icsbox"><button type="button" class="icsbtn" id="icsAll">📲 모든 일정을 폰 캘린더로 보내기</button>
+    <span>폰 캘린더에 들어간 일정은 이 앱을 닫아 두어도 정한 시간에 알람이 울려요. 전체 보내기는 처음에 한 번만 하고, 그다음부터는 새 일정마다 따로 추가하세요. 두 번 보내면 일정이 겹쳐 들어가요.</span></div>
   <div class="dayhead"><h3 id="dayTitle"></h3><button class="addev" id="addEv" type="button">+ 일정 추가</button></div>
   <ul class="evs" id="dayList"></ul>
   <div class="dayhead"><h3>다가오는 일정 (2주)</h3></div>
@@ -249,14 +263,23 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
     <div class="row"><div class="fld"><label for="vDate">날짜</label><input type="date" id="vDate" required></div>
       <div class="fld"><label for="vTime">시작 (선택)</label><input type="time" id="vTime"></div>
       <div class="fld"><label for="vEnd">끝 (선택)</label><input type="time" id="vEnd"></div></div>
+    <div class="row"><div class="fld"><label for="vAlarm">🔔 알림</label><select id="vAlarm"></select></div></div>
     <div class="row"><div class="fld"><label for="vRep">반복</label><select id="vRep" class="repSel"></select></div>
       <div class="fld" id="vUntilF"><label for="vUntil">반복 끝나는 날 (선택)</label><input type="date" id="vUntil"></div></div>
     <label class="lbl" for="vPlace">어디서</label><input type="text" id="vPlace" maxlength="80" placeholder="장소 (선택)">
     <span class="lbl">누가</span>
     <div class="seg who" id="vWho" role="group" aria-label="누가"><button type="button" data-w="아빠">아빠</button><button type="button" data-w="엄마">엄마</button><button type="button" data-w="같이">같이</button><button type="button" data-w="가족">가족 전체</button></div>
     <label class="lbl" for="vNote">메모</label><textarea id="vNote" rows="2" maxlength="300"></textarea>
+    <button type="button" class="icsbtn" id="vIcs" hidden>📲 이 일정을 폰 캘린더에 추가 (알람 울림)</button>
     <div class="btns"><button type="button" class="del" id="vSkip" hidden>이 날만 삭제</button><button type="button" class="del" id="vDel">삭제</button><button type="button" id="vCancel">취소</button><button type="submit" class="save">저장</button></div>
   </form>
+</div>
+<div class="scrim" id="ringScrim" hidden>
+  <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="rHead">
+    <h2 id="rHead">🔔 일정 알림</h2>
+    <ul class="evs" id="ringList"></ul>
+    <div class="btns"><button type="button" class="save" id="ringOk">확인</button></div>
+  </div>
 </div>
 <div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="toastUndo">되돌리기</button></div>
 
@@ -419,21 +442,30 @@ $('editForm').addEventListener('submit',e=>{e.preventDefault();const t=tasks.get
 $('eDel').onclick=()=>{const t=tasks.get(editId);if(!t)return closeEdit();const id=editId;closeEdit();undo=[[id,strip(t),'tasks']];write(id,null);flash(`'${t.title}' 삭제함`,true)};
 $('clearDone').onclick=async()=>{const d=[...tasks.values()].filter(t=>t.done);undo=d.map(t=>[t.id,strip(t),'tasks']);for(const t of d)await write(t.id,null);flash(`완료한 일 ${d.length}개 지움`,true)};
 
-let toastT;
-function flash(msg,withUndo){$('toastMsg').textContent=msg;$('toastUndo').hidden=!withUndo;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{$('toast').hidden=true;undo=null},6000)}
-$('toastUndo').onclick=async()=>{const u=undo;undo=null;$('toast').hidden=true;if(u)for(const[id,d,c]of u)await write(id,d,c)};
+let toastT,toastFn=null;
+const doUndo=async()=>{const u=undo;undo=null;if(u)for(const[id,d,c]of u)await write(id,d,c)};
+function flash(msg,withUndo,action){$('toastMsg').textContent=msg;const b=$('toastUndo');
+  if(action){b.textContent=action.label;toastFn=action.fn}else{b.textContent='되돌리기';toastFn=withUndo?doUndo:null}
+  b.hidden=!toastFn;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{$('toast').hidden=true;undo=null;toastFn=null},action?12000:6000)}
+$('toastUndo').onclick=()=>{const f=toastFn;toastFn=null;$('toast').hidden=true;if(f)f()};
 
 /* ---- 가족 캘린더 ---- */
 const EWHO=['아빠','엄마','같이','가족'], WLABEL={가족:'가족 전체'};
 let evOn=null, calM=(()=>{const d=today();return new Date(d.getFullYear(),d.getMonth(),1)})(), selDay=iso(today()), evId=null;
-function cleanEv(o){const tm=v=>/^\d{2}:\d{2}$/.test(v||'')?v:'';return{title:String(o.title||'').slice(0,80),date:/^\d{4}-\d{2}-\d{2}$/.test(o.date||'')?o.date:iso(today()),time:tm(o.time),end:tm(o.end),place:String(o.place||'').slice(0,80),who:EWHO.includes(o.who)?o.who:'',note:String(o.note||'').slice(0,300),rep:REP[o.rep]?o.rep:'',until:/^\d{4}-\d{2}-\d{2}$/.test(o.until||'')?o.until:'',skip:Array.isArray(o.skip)?o.skip.filter(s=>/^\d{4}-\d{2}-\d{2}$/.test(s)).slice(-200):[],created:Number(o.created)||0}}
+/* 알림: 시간이 있는 일정은 n분 전, 종일 일정은 당일 아침·전날 저녁 */
+const AL_T=[['','알림 없음'],['0','시작할 때'],['10','10분 전'],['30','30분 전'],['60','1시간 전'],['120','2시간 전'],['1440','하루 전']];
+const AL_D=[['','알림 없음'],['d9','당일 오전 9시'],['p20','전날 오후 8시']];
+const ALABEL=Object.fromEntries([...AL_T,...AL_D].filter(a=>a[0]));
+function fitAlarm(a,timed){if(!a||!ALABEL[a])return'';const num=/^\d+$/.test(a);if(timed)return num?a:'60';return num?(a==='1440'?'p20':'d9'):a}
+function fillAlarm(val){const timed=!!$('vTime').value,v=fitAlarm(val,timed);$('vAlarm').innerHTML=(timed?AL_T:AL_D).map(([k,l])=>`<option value="${k}"${k===v?' selected':''}>${l}</option>`).join('')}
+function cleanEv(o){const tm=v=>/^\d{2}:\d{2}$/.test(v||'')?v:'';return{alarm:fitAlarm(o.alarm,!!tm(o.time)),title:String(o.title||'').slice(0,80),date:/^\d{4}-\d{2}-\d{2}$/.test(o.date||'')?o.date:iso(today()),time:tm(o.time),end:tm(o.end),place:String(o.place||'').slice(0,80),who:EWHO.includes(o.who)?o.who:'',note:String(o.note||'').slice(0,300),rep:REP[o.rep]?o.rep:'',until:/^\d{4}-\d{2}-\d{2}$/.test(o.until||'')?o.until:'',skip:Array.isArray(o.skip)?o.skip.filter(s=>/^\d{4}-\d{2}-\d{2}$/.test(s)).slice(-200):[],created:Number(o.created)||0}}
 function occurs(v,k){if(k<v.date||(v.until&&k>v.until)||v.skip.includes(k))return false;if(!v.rep)return k===v.date;
   const a=parseD(v.date),b=parseD(k),diff=Math.round((b-a)/864e5);
   switch(v.rep){case'daily':return true;case'weekly':return diff%7===0;case'biweekly':return diff%14===0;
     case'monthly':return a.getDate()===b.getDate();case'yearly':return a.getDate()===b.getDate()&&a.getMonth()===b.getMonth()}return false}
 function evsOn(k){return [...events.values()].filter(v=>occurs(v,k)).map(v=>({...v,on:k}))}
 const evCmp=(a,b)=>(a.on||a.date).localeCompare(b.on||b.date)||(a.time||'').localeCompare(b.time||'')||a.created-b.created;
-function evHTML(v){const meta=[v.place?'장소 '+v.place:'',v.who?(WLABEL[v.who]||v.who):'',v.rep?REP[v.rep]+' 반복':'',v.note].filter(Boolean).map(esc).join(' · ');
+function evHTML(v){const meta=[v.place?'장소 '+v.place:'',v.who?(WLABEL[v.who]||v.who):'',v.rep?REP[v.rep]+' 반복':'',v.alarm?'🔔 '+ALABEL[v.alarm]:'',v.note].filter(Boolean).map(esc).join(' · ');
   return `<li><button type="button" class="ev" data-w="${esc(v.who)}" data-ev="${esc(v.id)}" data-on="${esc(v.on||v.date)}"><span class="tm">${v.time?esc(v.time):'종일'}${v.end?`<small>~${esc(v.end)}</small>`:''}</span><span><span class="t">${esc(v.title)}</span>${meta?`<span class="m">${meta}</span>`:''}</span></button></li>`}
 function choreHTML(t){return `<li><div class="ev chore" data-w="${esc(t.who)}"><span class="tm"><small>집안일</small>마감</span><span><span class="t">${esc(t.title)}</span><span class="m">${esc([t.cat,t.who].filter(Boolean).join(' · '))}</span></span></div></li>`}
 function renderCal(){
@@ -452,7 +484,67 @@ function renderCal(){
   const up=[];for(let i=0;i<=14;i++){const t0=today();up.push(...evsOn(iso(new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()+i))))}up.sort(evCmp);let html='',last='';
   for(const v of up){if(v.on!==last){if(last)html+='</ul>';const n=dday(v.on);html+=`<div class="gdate">${esc(fmt(v.on))} · ${n===0?'오늘':n===1?'내일':n+'일 뒤'}</div><ul class="evs">`;last=v.on}html+=evHTML(v)}
   $('upList').innerHTML=up.length?html+'</ul>':'<p class="empty">앞으로 2주 동안 일정이 없어요.</p>';
+  renderBand();
 }
+/* 오늘·내일 알림 띠 */
+function renderBand(){const t0=today(),all=[...tasks.values()];let html='';
+  [0,1].forEach(i=>{const k=iso(new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()+i));const evs=evsOn(k).sort(evCmp),ch=all.filter(t=>!t.done&&t.due===k);
+    if(!evs.length&&!ch.length)return;
+    html+=`<div class="bday"><b>${i?'내일':'오늘'}</b><span class="bitems">${evs.map(v=>`<button type="button" class="bi" data-d="${k}">${v.time?esc(v.time)+' ':''}${esc(v.title)}${v.alarm?' 🔔':''}</button>`).join('')}${ch.map(t=>`<button type="button" class="bi ch" data-c="1">집안일 · ${esc(t.title)}</button>`).join('')}</span></div>`});
+  const late=all.filter(t=>!t.done&&t.due&&dday(t.due)<0).length;
+  if(late)html+=`<div class="bday"><b class="late">밀림</b><span class="bitems"><button type="button" class="bi" data-c="1">기한 지난 집안일 ${late}개</button></span></div>`;
+  $('band').innerHTML=html;$('band').hidden=!html}
+$('band').addEventListener('click',e=>{const b=e.target.closest('.bi');if(!b)return;
+  if(b.dataset.c){goTab('chores');return}
+  selDay=b.dataset.d;const d=parseD(selDay);calM=new Date(d.getFullYear(),d.getMonth(),1);goTab('calendar');renderCal()});
+
+/* 앱이 열려 있을 때 울리는 알림 */
+function alarmAt(v,k){if(!v.alarm)return null;
+  if(v.time){const[h,m]=v.time.split(':').map(Number);const d=parseD(k);d.setHours(h,m,0,0);return new Date(d.getTime()-Number(v.alarm)*6e4)}
+  const d=parseD(k);if(v.alarm==='d9')d.setHours(9,0,0,0);else{d.setDate(d.getDate()-1);d.setHours(20,0,0,0)}return d}
+let actx=null;
+document.addEventListener('pointerdown',()=>{try{actx=new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();g.gain.value=0;o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.05)}catch(e){}},{once:true});
+function beep(){if(!actx)return;try{actx.resume&&actx.resume();const t=actx.currentTime;for(let i=0;i<3;i++){const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g).connect(actx.destination);o.start(t+i*.4);o.stop(t+i*.4+.25)}}catch(e){}}
+function checkAlarms(){const now=Date.now();let fired=[];try{fired=JSON.parse(localStorage.getItem('alarm-fired')||'[]')}catch(e){}
+  const hit=[],t0=today();
+  for(let i=0;i<=2;i++){const k=iso(new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()+i));
+    for(const v of evsOn(k)){const at=alarmAt(v,k);if(!at)continue;const key=v.id+'|'+k+'|'+v.alarm+'|'+v.time;
+      if(at.getTime()<=now&&now-at.getTime()<2*36e5&&!fired.includes(key)){fired.push(key);hit.push(v)}}}
+  if(!hit.length)return;
+  try{localStorage.setItem('alarm-fired',JSON.stringify(fired.slice(-300)))}catch(e){}
+  $('ringList').innerHTML=hit.sort(evCmp).map(v=>evHTML(v).replace('<button type="button" class="ev"','<button type="button" tabindex="-1" class="ev"')).join('');
+  $('ringScrim').hidden=false;$('ringOk').focus();beep();try{navigator.vibrate&&navigator.vibrate([300,150,300,150,300])}catch(e){}}
+$('ringOk').onclick=()=>{$('ringScrim').hidden=true};
+$('ringScrim').addEventListener('click',e=>{if(e.target===$('ringScrim'))$('ringScrim').hidden=true});
+
+/* 폰 캘린더(.ics) 내보내기 — 알람은 폰이 울려 줌 */
+const pad=n=>String(n).padStart(2,'0');
+const icsDT=d=>`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+const icsD=k=>k.replace(/-/g,'');
+const icsEsc=s=>String(s||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');
+const enc=new TextEncoder();
+function fold(line){const parts=[];let cur='',bytes=0;for(const ch of line){const b=enc.encode(ch).length;if(bytes+b>(parts.length?74:75)){parts.push(cur);cur='';bytes=0}cur+=ch;bytes+=b}parts.push(cur);return parts.join('\r\n ')}
+function atTime(k,tm){const d=parseD(k);const[h,m]=tm.split(':').map(Number);d.setHours(h,m,0,0);return d}
+function trig(a){if(a==='d9')return'PT9H';if(a==='p20')return'-PT4H';const n=Number(a);if(!n)return'PT0M';return n%1440===0?`-P${n/1440}D`:n%60===0?`-PT${n/60}H`:`-PT${n}M`}
+const RR={daily:'FREQ=DAILY',weekly:'FREQ=WEEKLY',biweekly:'FREQ=WEEKLY;INTERVAL=2',monthly:'FREQ=MONTHLY',yearly:'FREQ=YEARLY'};
+function vevent(v){const L=['BEGIN:VEVENT',`UID:${v.id}@uri-jip`,'DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,''),'SUMMARY:'+icsEsc(v.title)];
+  if(v.time){const s=atTime(v.date,v.time),e=v.end&&v.end>v.time?atTime(v.date,v.end):new Date(s.getTime()+36e5);L.push('DTSTART:'+icsDT(s),'DTEND:'+icsDT(e))}
+  else{const n=parseD(v.date);n.setDate(n.getDate()+1);L.push('DTSTART;VALUE=DATE:'+icsD(v.date),'DTEND;VALUE=DATE:'+icsD(iso(n)))}
+  if(v.rep){L.push('RRULE:'+RR[v.rep]+(v.until?';UNTIL='+icsD(v.until)+(v.time?'T235959':''):''));
+    for(const s of v.skip)L.push(v.time?'EXDATE:'+icsD(s)+'T'+v.time.replace(':','')+'00':'EXDATE;VALUE=DATE:'+icsD(s))}
+  if(v.place)L.push('LOCATION:'+icsEsc(v.place));
+  const desc=[v.who?'누가: '+(WLABEL[v.who]||v.who):'',v.note].filter(Boolean).join('\n');if(desc)L.push('DESCRIPTION:'+icsEsc(desc));
+  if(v.alarm)L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(v.title),'TRIGGER:'+trig(v.alarm),'END:VALARM');
+  L.push('END:VEVENT');return L}
+function buildIcs(list){return['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//uri-jip//planner//KO','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:우리집 계획표',...list.flatMap(vevent),'END:VCALENDAR'].map(fold).join('\r\n')+'\r\n'}
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function sendIcs(list,name){const text=buildIcs(list);
+  if(isIOS){location.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(text);return}
+  const url=URL.createObjectURL(new Blob([text],{type:'text/calendar;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  flash('받은 파일을 눌러 "캘린더"로 열고 저장하면 알람이 등록돼요')}
+$('icsAll').onclick=()=>{const k=iso(today());const list=[...events.values()].filter(v=>v.rep?(!v.until||v.until>=k):v.date>=k).sort(evCmp);
+  if(!list.length)return flash('보낼 일정이 없어요');sendIcs(list,'uri-jip-all.ics')};
 function renderAll(){render();renderCal()}
 $('prevM').onclick=()=>{calM=new Date(calM.getFullYear(),calM.getMonth()-1,1);renderCal()};
 $('nextM').onclick=()=>{calM=new Date(calM.getFullYear(),calM.getMonth()+1,1);renderCal()};
@@ -463,6 +555,7 @@ function openEv(id,on){const v=id?events.get(id):null;evId=v?id:null;evOn=on||nu
   $('vRep').value=v?v.rep:'';$('vUntil').value=v?v.until:'';$('vUntilF').hidden=!$('vRep').value;$('vSkip').hidden=!(v&&v.rep&&on);$('vDel').textContent=v&&v.rep?'전체 삭제':'삭제';
   $('vHead').textContent=v?'일정 고치기':'일정 추가';$('vDel').hidden=!v;
   $('vTitle').value=v?v.title:'';$('vDate').value=v?v.date:selDay;$('vTime').value=v?v.time:'';$('vEnd').value=v?v.end:'';$('vPlace').value=v?v.place:'';$('vNote').value=v?v.note:'';setWho($('vWho'),v?v.who:'');
+  fillAlarm(v?v.alarm:'60');$('vIcs').hidden=!v;
   $('scrim2').hidden=false;$('vTitle').focus()}
 const closeEv=()=>{$('scrim2').hidden=true;evId=null};
 $('addEv').onclick=()=>{if(canWrite)openEv(null)};
@@ -472,8 +565,12 @@ $('scrim2').addEventListener('click',e=>{if(e.target===$('scrim2'))closeEv()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('scrim2').hidden)closeEv()});
 $('evForm').addEventListener('submit',e=>{e.preventDefault();const title=$('vTitle').value.trim();if(!title){$('vTitle').focus();return}if(!$('vDate').value){$('vDate').focus();return}
   const old=evId?events.get(evId):null;
-  const v=cleanEv({rep:$('vRep').value,until:$('vRep').value?$('vUntil').value:'',skip:old?old.skip:[],title,date:$('vDate').value,time:$('vTime').value,end:$('vEnd').value,place:$('vPlace').value.trim(),who:getWho($('vWho')),note:$('vNote').value.trim(),created:old?old.created:Date.now()});
-  write(evId||newId(),v,'events');if(!v.rep||!occurs(v,selDay))selDay=v.date;const d=parseD(v.date);calM=new Date(d.getFullYear(),d.getMonth(),1);closeEv();renderCal()});
+  const v=cleanEv({alarm:$('vAlarm').value,rep:$('vRep').value,until:$('vRep').value?$('vUntil').value:'',skip:old?old.skip:[],title,date:$('vDate').value,time:$('vTime').value,end:$('vEnd').value,place:$('vPlace').value.trim(),who:getWho($('vWho')),note:$('vNote').value.trim(),created:old?old.created:Date.now()});
+  const wasOld=!!evId,id=evId||newId();
+  write(id,v,'events');if(!v.rep||!occurs(v,selDay))selDay=v.date;const d=parseD(v.date);calM=new Date(d.getFullYear(),d.getMonth(),1);closeEv();renderCal();
+  if(v.alarm)flash(wasOld?'고쳤어요. 폰 캘린더는 예전 일정을 지우고 다시 추가해 주세요':'저장했어요. 폰에서도 알람이 울리게 할까요?',false,{label:'폰 캘린더에 추가',fn:()=>sendIcs([{id,...v}],'uri-jip-event.ics')})});
+$('vTime').addEventListener('change',()=>fillAlarm($('vAlarm').value));$('vTime').addEventListener('input',()=>fillAlarm($('vAlarm').value));
+$('vIcs').onclick=()=>{const v=evId&&events.get(evId);if(v)sendIcs([v],'uri-jip-event.ics')};
 $('vRep').addEventListener('change',()=>{$('vUntilF').hidden=!$('vRep').value});
 $('vSkip').onclick=()=>{const v=events.get(evId);if(!v||!evOn)return closeEv();const id=evId,on=evOn;closeEv();undo=[[id,strip(v),'events']];write(id,{...strip(v),skip:[...v.skip,on]},'events');flash(`${fmt(on)} '${v.title}'만 뺐어요`,true)};
 $('vDel').onclick=()=>{const v=events.get(evId);if(!v)return closeEv();const id=evId;closeEv();undo=[[id,strip(v),'events']];write(id,null,'events');flash(`'${v.title}' 일정 삭제함`,true)};
@@ -482,12 +579,15 @@ $('vDel').onclick=()=>{const v=events.get(evId);if(!v)return closeEv();const id=
 function showTab(t){const cal=t==='calendar';$('choresView').hidden=cal;$('calView').hidden=!cal;$('choreStats').hidden=cal;
   $('tabSub').textContent=cal?'언제, 어디서, 누가, 무슨 일이 있는지 함께 봐요.':'할 일을 적고, 맡고, 끝나면 체크해요.';
   for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-pressed',String(b.dataset.tab===(cal?'calendar':'chores')))}
-document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;try{history.replaceState(null,'','#'+b.dataset.tab)}catch(x){location.hash=b.dataset.tab}showTab(b.dataset.tab)});
+function goTab(t){try{history.replaceState(null,'','#'+t)}catch(x){location.hash=t}showTab(t)}
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)goTab(b.dataset.tab)});
 window.addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 showTab(location.hash.slice(1));
 
-renderAll();
-setInterval(renderAll,60*60*1000);
+renderAll();checkAlarms();
+let lastDay=iso(today());
+setInterval(()=>{const k=iso(today());if(k!==lastDay){lastDay=k;renderAll()}checkAlarms()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){renderAll();checkAlarms()}});
 if(!FAM){readOnly('가족 링크(주소 끝에 ?k=가 붙은 링크)로 열어야 함께 쓸 수 있어요. 받은 링크를 다시 눌러 주세요.');setSync('가족 키가 없어요.')}
 else{
   let ok=false;
@@ -500,7 +600,7 @@ else{
       const m=new Map();snap.forEach(d=>m.set(d.id,{id:d.id,...clean(d.data())}));tasks=m;renderAll();
       if(!snap.metadata.fromCache){ok=true;clearTimeout(timer);setSync('가족과 실시간으로 공유 중')}
     },err=>{clearTimeout(timer);setSync(err&&err.code==='permission-denied'?'이 가족 키로는 열 수 없어요. 링크를 확인해 주세요.':'연결이 끊겼어요. 페이지를 다시 열어 주세요.')});
-    onSnapshot(collection(db,'families',FAM,'events'),snap=>{const m=new Map();snap.forEach(d=>m.set(d.id,{id:d.id,...cleanEv(d.data())}));events=m;renderCal()},err=>{});
+    onSnapshot(collection(db,'families',FAM,'events'),snap=>{const m=new Map();snap.forEach(d=>m.set(d.id,{id:d.id,...cleanEv(d.data())}));events=m;renderCal();checkAlarms()},err=>{});
   });
 }
 }
