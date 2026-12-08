@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>우리집 계획표</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="우리집">
+<meta name="theme-color" content="#1d3557">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 다정하고 실용적인 가족용 도구
+   IDEA: 냉장고 문에 붙여 두는 메모판 — 자석 색이 중요도
+   PICTURE: 작업 목록 자체가 그림, 상단엔 오늘 상태 요약 띠
+   COLOUR and TYPE: 흰 바탕, 짙은 남색 띠, 토마토 빨강(높음)·겨자 노랑(보통)·하늘색(낮음) / Jua 제목 + Noto Sans KR
+   LAYOUT: 한 열, 폰 우선, 최대 760px */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0f1520);--card:light-dark(#fff,#18202d);--ink:light-dark(#14213a,#e9edf5);--mut:light-dark(#5d6880,#9aa6bd);--line:light-dark(#e2e5ec,#2a3446);--navy:light-dark(#1d3557,#16263f);--hi:#e8553d;--mid:#f2b705;--lo:#4aa3df;--ok:light-dark(#2f7d5b,#5cc297)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:start}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:start;margin:0}
+.fld,.sx,.subadd{min-width:0;overflow:hidden}
+:focus-visible{outline:3px solid var(--lo);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--navy);color:#fff;padding:22px 0 18px}
+.top h1{font:400 clamp(30px,7vw,42px)/1.05 Jua,sans-serif;margin:0 0 4px}
+.top p{margin:0;opacity:.8;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.stat{background:rgba(255,255,255,.1);border-radius:14px;padding:10px 12px}
+.stat b{display:block;font:400 30px/1.1 Jua,sans-serif}
+.stat span{font-size:13px;opacity:.85}
+.stat.warn b{color:#ff9b87}
+.sync{font-size:13px;margin-top:10px;opacity:.8}
+.tabs{display:flex;gap:6px;margin:12px 0 10px;background:rgba(255,255,255,.1);border-radius:14px;padding:4px}
+.tabs button{flex:1;border:0;border-radius:10px;min-height:44px;background:none;color:#fff;font-size:16px;font-weight:500}
+.tabs button[aria-pressed=true]{background:#fff;color:#1d3557}
+.stats[hidden]{display:none}
+</style>
+<header class="top"><div class="wrap">
+  <h1>우리집 계획표</h1>
+  <nav class="tabs" aria-label="섹션"><button type="button" data-tab="chores" aria-pressed="true">집안일</button><button type="button" data-tab="calendar" aria-pressed="false">가족 캘린더</button></nav>
+  <p id="tabSub">할 일을 적고, 맡고, 끝나면 체크해요.</p>
+  <div class="stats" id="choreStats">
+    <div class="stat"><b id="sLeft">0</b><span>남은 일</span></div>
+    <div class="stat"><b id="sToday">0</b><span>오늘·내일 마감</span></div>
+    <div class="stat warn"><b id="sLate">0</b><span>기한 지남</span></div>
+  </div>
+  <div class="sync" id="sync">불러오는 중…</div>
+</div></header>
+
+<style>
+.add{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:16px 0;box-shadow:0 2px 10px rgba(20,33,58,.06)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.add input[type=text],.add input[type=date],.add textarea,.add select,.sheet input,.sheet textarea,.sheet select{font-size:16px;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;min-height:44px;width:100%}
+.add .title{flex:1 1 100%}
+.fld{flex:1 1 140px;display:flex;flex-direction:column;gap:4px}
+.fld label,.lbl{font-size:13px;color:var(--mut)}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:44px}
+.seg button{flex:1;border:0;background:var(--bg);padding:0 6px;font-size:15px}
+.seg button[aria-pressed=true]{color:#fff}
+.seg button[data-p="1"][aria-pressed=true]{background:var(--hi)}
+.seg button[data-p="2"][aria-pressed=true]{background:var(--mid);color:#14213a}
+.seg button[data-p="3"][aria-pressed=true]{background:var(--lo)}
+.seg.who button[aria-pressed=true]{background:var(--navy);color:#fff}
+.subadd{display:flex;gap:6px}.subadd input{flex:1}
+.subadd button{flex:none;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px}
+.sublist{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.sublist li{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;align-items:center;gap:2px 4px;background:var(--bg);border-radius:10px;padding:2px;font-size:15px}
+.sublist .sx{grid-column:2/4;display:flex;gap:6px;padding:0 4px 6px 0}
+.sublist select,.sublist input[type=date]{font-size:16px;min-height:40px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:4px 6px;flex:1}
+.sublist li span{flex:1;overflow-wrap:anywhere}
+.sublist li.d span{text-decoration:line-through;color:var(--mut)}
+.sublist button.ck{font-size:20px;color:var(--ink)}
+.sublist button{border:0;background:none;color:var(--mut);min-width:40px;min-height:40px;font-size:18px}
+.more{font-size:14px;color:var(--mut);background:none;border:0;padding:8px 0;min-height:44px}
+.primary{background:var(--hi);color:#fff;border:0;border-radius:12px;min-height:46px;padding:0 20px;font-weight:700;flex:1 1 100%}
+.primary:disabled{opacity:.5}
+</style>
+<main class="wrap" id="choresView">
+<form class="add" id="addForm" autocomplete="off">
+  <div class="row">
+    <input class="title" type="text" id="fTitle" placeholder="예: 화장실 청소, 분리수거" maxlength="80" aria-label="할 일">
+    <div class="fld"><label for="fCat">종류</label><select id="fCat" class="catSel"></select></div>
+    <div class="fld" style="flex-basis:100%"><span class="lbl">담당</span>
+      <div class="seg who" id="fWho" role="group" aria-label="담당"><button type="button" data-w="아빠">아빠</button><button type="button" data-w="엄마">엄마</button><button type="button" data-w="같이">같이</button></div></div>
+    <div class="fld"><label for="fDue">마감일 (선택)</label><input type="date" id="fDue"></div>
+    <div class="fld"><label for="fRep">반복</label><select id="fRep" class="repSel"></select></div>
+    <div class="fld" style="flex-basis:100%"><span class="lbl">중요도</span>
+      <div class="seg" id="fPri" role="group" aria-label="중요도">
+        <button type="button" data-p="1">높음</button><button type="button" data-p="2" aria-pressed="true">보통</button><button type="button" data-p="3">낮음</button>
+      </div></div>
+    <div class="fld" style="flex-basis:100%"><label for="fSub">세부 할 일 (선택)</label>
+      <div class="subadd"><input type="text" id="fSub" placeholder="예: 선반 꺼내 닦기" maxlength="80"><button type="button" id="fSubBtn">추가</button></div>
+      <ul class="sublist" id="fSubList"></ul></div>
+    <button type="button" class="more" id="moreBtn">+ 메모 추가</button>
+    <textarea id="fNote" rows="2" placeholder="메모 (선택)" maxlength="300" hidden></textarea>
+    <button class="primary" id="addBtn" type="submit">추가하기</button>
+  </div>
+</form>
+
+<style>
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.chips{display:flex;gap:6px;overflow-x:auto;flex:1 1 100%;padding-bottom:2px}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 14px;min-height:40px;font-size:14px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sort{margin-left:auto}
+</style>
+<div class="bar">
+  <div class="seg sort" id="sortSeg" role="group" aria-label="정렬">
+    <button type="button" data-s="pri" aria-pressed="true">중요도순</button><button type="button" data-s="due">마감일순</button>
+  </div>
+  <div class="chips" id="catChips" aria-label="종류별 보기"></div>
+  <div class="chips" id="whoChips" aria-label="담당자별 보기"></div>
+</div>
+
+<style>
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.item{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-left:7px solid var(--c);border-radius:14px;padding:10px 10px 10px 8px}
+.item.p1{--c:var(--hi)}.item.p2{--c:var(--mid)}.item.p3{--c:var(--lo)}
+.chk{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:none;display:grid;place-items:center}
+.chk i{width:26px;height:26px;border-radius:50%;border:2.5px solid var(--c);display:grid;place-items:center}
+.item.done .chk i{background:var(--ok);border-color:var(--ok)}
+.item.done .chk i::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 3px 3px;transform:rotate(-45deg) translate(1px,-1px)}
+.body{flex:1;padding-top:8px;cursor:pointer}
+.t{font-weight:500;overflow-wrap:anywhere}
+.item.done .t{text-decoration:line-through;color:var(--mut)}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:13px;color:var(--mut)}
+.tag{border-radius:6px;padding:1px 7px;background:var(--bg);white-space:nowrap}
+.tag.cat{background:var(--navy);color:#fff}
+.tag.late{background:var(--hi);color:#fff}
+.tag.soon{background:var(--mid);color:#14213a}
+.subs{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column}
+.sb{display:flex;align-items:center;gap:8px;width:100%;text-align:start;border:0;background:none;padding:6px 0;min-height:40px;font-size:15px}
+.sb i{flex:none;width:20px;height:20px;border-radius:5px;border:2px solid var(--c);display:grid;place-items:center}
+.sb.d i{background:var(--ok);border-color:var(--ok)}
+.sb.d i::after{content:"";width:8px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:rotate(-45deg) translate(1px,-1px)}
+.sb small{color:var(--mut);font-size:13px;white-space:nowrap;margin-left:auto;padding-left:8px}
+.sb.d span{text-decoration:line-through;color:var(--mut)}
+.prog{height:5px;border-radius:3px;background:var(--line);margin-top:6px;overflow:hidden}.prog b{display:block;height:100%;background:var(--ok)}
+.note{font-size:14px;color:var(--mut);margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.edit{flex:none;border:0;background:none;color:var(--mut);min-width:44px;min-height:44px;font-size:14px}
+.empty{text-align:center;color:var(--mut);padding:36px 12px;background:var(--card);border:1px dashed var(--line);border-radius:14px}
+.sec{display:flex;justify-content:space-between;align-items:center;margin:22px 0 8px;font-size:14px;color:var(--mut)}
+.link{background:none;border:0;color:var(--mut);text-decoration:underline;min-height:44px;font-size:14px}
+.foot{font-size:13px;color:var(--mut);margin:28px 0 40px;line-height:1.6}
+</style>
+<ul class="list" id="list"></ul>
+<div class="sec" id="doneHead" hidden><button class="link" id="toggleDone" type="button"></button><button class="link" id="clearDone" type="button">완료한 일 모두 지우기</button></div>
+<ul class="list" id="doneList" hidden></ul>
+<p class="foot" id="foot">항목을 누르면 고칠 수 있어요. 바꾼 내용은 가족 모두에게 바로 보여요.</p>
+</main>
+
+<style>
+.calbar{display:flex;align-items:center;gap:6px;margin:16px 0 10px}
+.calbar h2{font:400 26px/1.1 Jua,sans-serif;margin:0 auto 0 4px}
+.nav{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:18px}
+.nav.txt{font-size:14px;padding:0 12px}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.wd{text-align:center;font-size:12px;color:var(--mut);padding:6px 0;border-bottom:1px solid var(--line)}
+.wd:first-child,.day.sun .n{color:var(--hi)}.wd:last-child,.day.sat .n{color:var(--lo)}
+.day{border:0;border-top:1px solid var(--line);background:none;min-height:58px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.grid>.day:nth-child(-n+14){border-top:0}
+.day.out{opacity:.35}
+.day .n{font-size:15px;width:28px;height:28px;display:grid;place-items:center;border-radius:50%}
+.day.today .n{background:var(--ink);color:var(--bg)!important}
+.day.sel{background:light-dark(#eaf2fb,#20314d)}
+.dots{display:flex;gap:2px;flex-wrap:wrap;justify-content:center;max-width:100%}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--w,var(--mut))}
+.dots i.ch{border-radius:2px;background:none;border:1.5px solid var(--mut)}
+[data-w="아빠"]{--w:#4aa3df}[data-w="엄마"]{--w:#e8553d}[data-w="같이"]{--w:#2f9e6e}[data-w="가족"]{--w:#f2b705}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin:8px 2px 0}
+.legend span{display:flex;align-items:center;gap:5px}.legend i{width:9px;height:9px;border-radius:50%;background:var(--w)}
+.dayhead{display:flex;justify-content:space-between;align-items:center;margin:22px 0 8px;gap:8px}
+.dayhead h3{margin:0;font:400 22px/1.2 Jua,sans-serif}
+.addev{background:var(--hi);color:#fff;border:0;border-radius:12px;min-height:44px;padding:0 16px;font-weight:700;white-space:nowrap}
+.evs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ev{display:grid;grid-template-columns:62px minmax(0,1fr);gap:10px;align-items:start;background:var(--card);border:1px solid var(--line);border-left:7px solid var(--w,var(--mut));border-radius:14px;padding:10px 12px;cursor:pointer;width:100%;text-align:start}
+.ev .tm{font:400 20px/1.15 Jua,sans-serif;white-space:nowrap}
+.ev .tm small{display:block;font:13px "Noto Sans KR",sans-serif;color:var(--mut)}
+.ev .t{font-weight:500;overflow-wrap:anywhere}
+.ev .m{font-size:13px;color:var(--mut);display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px}
+.ev.chore{border-left-style:dashed;cursor:default}
+.gdate{font-size:14px;color:var(--mut);margin:14px 2px 6px;font-weight:500}
+</style>
+<section class="wrap" id="calView" hidden>
+  <div class="calbar"><h2 id="calTitle"></h2><button class="nav" id="prevM" type="button" aria-label="이전 달">‹</button><button class="nav txt" id="todayM" type="button">오늘</button><button class="nav" id="nextM" type="button" aria-label="다음 달">›</button></div>
+  <div class="grid" id="calGrid"></div>
+  <div class="legend"><span data-w="아빠"><i></i>아빠</span><span data-w="엄마"><i></i>엄마</span><span data-w="같이"><i></i>같이</span><span data-w="가족"><i></i>가족 전체</span><span>□ 집안일 마감</span></div>
+  <div class="dayhead"><h3 id="dayTitle"></h3><button class="addev" id="addEv" type="button">+ 일정 추가</button></div>
+  <ul class="evs" id="dayList"></ul>
+  <div class="dayhead"><h3>다가오는 일정 (2주)</h3></div>
+  <div id="upList"></div>
+  <p class="foot">날짜를 누르면 그날 일정이 보여요. 일정을 누르면 고칠 수 있어요.</p>
+</section>
+
+<style>
+.scrim{position:fixed;inset:0;background:rgba(10,16,28,.5);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.scrim[hidden]{display:none}
+.sheet{background:var(--card);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-height:90vh;overflow:auto}
+.sheet .row{display:flex;gap:8px;flex-wrap:wrap}.sheet .fld{flex:1 1 120px;display:flex;flex-direction:column;gap:4px}
+.sheet select,.add select{appearance:auto}
+.sheet h2{font:400 24px/1.1 Jua,sans-serif;margin:0}
+.donerow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--bg);border-radius:12px;padding:6px 10px}
+.donerow label{display:flex;gap:8px;align-items:center;min-height:44px;font-weight:500}
+.donerow input[type=checkbox]{width:22px;height:22px;accent-color:var(--ok)}
+.donerow input[type=date]{flex:1 1 150px;width:auto}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns button{min-height:46px;border-radius:12px;padding:0 16px;border:1px solid var(--line);background:var(--bg)}
+.btns .save{background:var(--ink);color:var(--bg);border:0;flex:1}
+.btns .del{color:var(--hi)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:flex;gap:10px;align-items:center;z-index:30;font-size:14px;max-width:92vw}
+.toast[hidden]{display:none}
+.toast button{background:none;border:0;color:var(--mid);font-weight:700;min-height:40px}
+</style>
+<div class="scrim" id="scrim" hidden>
+  <form class="sheet" id="editForm" role="dialog" aria-modal="true" aria-labelledby="eHead">
+    <h2 id="eHead">할 일 고치기</h2>
+    <label class="lbl" for="eTitle">할 일</label><input type="text" id="eTitle" maxlength="80">
+    <label class="lbl" for="eCat">종류</label><select id="eCat" class="catSel"></select>
+    <span class="lbl">담당</span>
+    <div class="seg who" id="eWho" role="group" aria-label="담당"><button type="button" data-w="아빠">아빠</button><button type="button" data-w="엄마">엄마</button><button type="button" data-w="같이">같이</button></div>
+    <label class="lbl" for="eDue">마감일</label><input type="date" id="eDue">
+    <label class="lbl" for="eRep">반복 (끝내면 다음 회차가 자동으로 생겨요)</label><select id="eRep" class="repSel"></select>
+    <span class="lbl">중요도</span>
+    <div class="seg" id="ePri" role="group" aria-label="중요도"><button type="button" data-p="1">높음</button><button type="button" data-p="2">보통</button><button type="button" data-p="3">낮음</button></div>
+    <label class="lbl" for="eSub">세부 할 일</label>
+    <div class="subadd"><input type="text" id="eSub" placeholder="세부 할 일 추가" maxlength="80"><button type="button" id="eSubBtn">추가</button></div>
+    <ul class="sublist" id="eSubList"></ul>
+    <span class="lbl">완료</span>
+    <div class="donerow"><label><input type="checkbox" id="eDone">완료함</label><input type="date" id="eDoneOn" aria-label="완료일"></div>
+    <label class="lbl" for="eNote">메모</label><textarea id="eNote" rows="3" maxlength="300"></textarea>
+    <div class="btns"><button type="button" class="del" id="eDel">삭제</button><button type="button" id="eCancel">취소</button><button type="submit" class="save">저장</button></div>
+  </form>
+</div>
+<div class="scrim" id="scrim2" hidden>
+  <form class="sheet" id="evForm" role="dialog" aria-modal="true" aria-labelledby="vHead">
+    <h2 id="vHead">일정 추가</h2>
+    <label class="lbl" for="vTitle">무슨 일</label><input type="text" id="vTitle" maxlength="80" placeholder="예: 치과 예약, 시댁 방문">
+    <div class="row"><div class="fld"><label for="vDate">날짜</label><input type="date" id="vDate" required></div>
+      <div class="fld"><label for="vTime">시작 (선택)</label><input type="time" id="vTime"></div>
+      <div class="fld"><label for="vEnd">끝 (선택)</label><input type="time" id="vEnd"></div></div>
+    <div class="row"><div class="fld"><label for="vRep">반복</label><select id="vRep" class="repSel"></select></div>
+      <div class="fld" id="vUntilF"><label for="vUntil">반복 끝나는 날 (선택)</label><input type="date" id="vUntil"></div></div>
+    <label class="lbl" for="vPlace">어디서</label><input type="text" id="vPlace" maxlength="80" placeholder="장소 (선택)">
+    <span class="lbl">누가</span>
+    <div class="seg who" id="vWho" role="group" aria-label="누가"><button type="button" data-w="아빠">아빠</button><button type="button" data-w="엄마">엄마</button><button type="button" data-w="같이">같이</button><button type="button" data-w="가족">가족 전체</button></div>
+    <label class="lbl" for="vNote">메모</label><textarea id="vNote" rows="2" maxlength="300"></textarea>
+    <div class="btns"><button type="button" class="del" id="vSkip" hidden>이 날만 삭제</button><button type="button" class="del" id="vDel">삭제</button><button type="button" id="vCancel">취소</button><button type="submit" class="save">저장</button></div>
+  </form>
+</div>
+<div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="toastUndo">되돌리기</button></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+const firebaseConfig = {
+  apiKey: "AIzaSyDMfCtxQ_KT5FGAzdAahplFy1gGQlUZWfA",
+  authDomain: "uri-jip-14198.firebaseapp.com",
+  projectId: "uri-jip-14198",
+  storageBucket: "uri-jip-14198.firebasestorage.app",
+  messagingSenderId: "42744514760",
+  appId: "1:42744514760:web:5d79d492890591e6133dfd"
+};
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PRI={1:'높음',2:'보통',3:'낮음'};
+const CATS=['청소','빨래','요리·설거지','정리·수납','쓰레기·분리수거','장보기','농사','동물 돌보기','기타'];
+const WHO=['아빠','엄마','같이'];
+const REP={daily:'매일',weekly:'매주',biweekly:'2주마다',monthly:'매달',yearly:'매년'};
+for(const s of document.querySelectorAll('.repSel'))s.innerHTML='<option value="">반복 안 함</option><option value="daily">매일</option><option value="weekly">매주</option><option value="biweekly">2주마다</option><option value="monthly">매달</option><option value="yearly">매년</option>';
+for(const s of document.querySelectorAll('.catSel'))s.innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');
+$('fCat').value='청소';
+let FAM='';
+try{const k=new URLSearchParams(location.search).get('k');if(k&&/^[A-Za-z0-9]{8,40}$/.test(k)){FAM=k;localStorage.setItem('fam-key',k)}else FAM=localStorage.getItem('fam-key')||''}catch(e){}
+let events=new Map(), addSubs=[], editSubs=[], cat='전체', tasks=new Map(), db=null, col=null, canWrite=true, sortBy='pri', who='전체', showDone=false, editId=null, undo=null;
+try{sortBy=localStorage.getItem('chore-sort')||'pri';showDone=localStorage.getItem('chore-done')==='1'}catch(e){}
+
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+const parseD=s=>{if(!s)return null;const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const dday=s=>{const d=parseD(s);return d?Math.round((d-today())/864e5):null};
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const fmt=s=>{const d=parseD(s);return d?`${d.getMonth()+1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`:''};
+
+function setSeg(el,attr,val){for(const b of el.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset[attr]==String(val)))}
+function segVal(el,attr){const b=el.querySelector('[aria-pressed=true]');return b?Number(b.dataset[attr])||b.dataset[attr]:2}
+function getWho(el){const b=el.querySelector('[aria-pressed=true]');return b?b.dataset.w:''}
+function setWho(el,v){for(const b of el.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.w===v))}
+for(const el of [$('fWho'),$('eWho')])el.addEventListener('click',e=>{const b=e.target.closest('button');if(b)setWho(el,b.getAttribute('aria-pressed')==='true'?'':b.dataset.w)});
+function drawSubs(ul,arr){ul.innerHTML=arr.map((s,i)=>`<li class="${s.d?'d':''}"><button type="button" class="ck" data-i="${i}" data-k="tog" aria-label="${esc(s.t)} 완료 표시">${s.d?'☑':'☐'}</button><span>${esc(s.t)}</span><button type="button" data-i="${i}" data-k="rm" aria-label="${esc(s.t)} 빼기">×</button>
+  <div class="sx"><select data-i="${i}" data-k="who" aria-label="${esc(s.t)} 담당"><option value="">담당 미정</option>${WHO.map(w=>`<option${s.who===w?' selected':''}>${w}</option>`).join('')}</select><input type="date" data-i="${i}" data-k="date" value="${esc(s.date)}" aria-label="${esc(s.t)} 실시일"></div></li>`).join('')}
+function subEditor(inp,btn,ul,get){
+  const add=()=>{const v=inp.value.trim();if(!v)return;const a=get();if(a.length>=30)return;a.push({t:v.slice(0,80),d:false,who:'',date:''});inp.value='';drawSubs(ul,a);inp.focus()};
+  btn.onclick=add;inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();add()}});
+  ul.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=get(),i=Number(b.dataset.i);if(!a[i])return;if(b.dataset.k==='rm')a.splice(i,1);else{a[i].d=!a[i].d;if(a[i].d&&!a[i].date)a[i].date=iso(today())}drawSubs(ul,a)});
+  ul.addEventListener('change',e=>{const el=e.target,a=get(),s=a[Number(el.dataset.i)];if(!s)return;if(el.dataset.k==='who')s.who=el.value;if(el.dataset.k==='date')s.date=el.value});
+}
+subEditor($('fSub'),$('fSubBtn'),$('fSubList'),()=>addSubs);
+subEditor($('eSub'),$('eSubBtn'),$('eSubList'),()=>editSubs);
+for(const el of [$('fPri'),$('ePri')])el.addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSeg(el,'p',b.dataset.p)});
+setSeg($('sortSeg'),'s',sortBy);
+$('sortSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sortBy=b.dataset.s;setSeg($('sortSeg'),'s',sortBy);try{localStorage.setItem('chore-sort',sortBy)}catch(x){}render()});
+$('moreBtn').onclick=()=>{$('fNote').hidden=false;$('moreBtn').hidden=true;$('fNote').focus()};
+
+function cmp(a,b){
+  const da=a.due?parseD(a.due).getTime():Infinity, dbb=b.due?parseD(b.due).getTime():Infinity;
+  if(sortBy==='due') return (da-dbb)||(a.pri-b.pri)||(a.created-b.created);
+  const la=a.due&&dday(a.due)<0?0:1, lb=b.due&&dday(b.due)<0?0:1;
+  return (la-lb)||(a.pri-b.pri)||(da-dbb)||(a.created-b.created);
+}
+function itemHTML(t){
+  const n=dday(t.due);let dueTag='';
+  if(t.due){const cls=!t.done&&n<0?'late':!t.done&&n<=1?'soon':'';
+    const lab=n===0?'오늘까지':n===1?'내일까지':n<0?`${-n}일 지남`:`D-${n}`;
+    dueTag=`<span class="tag ${cls}">${esc(fmt(t.due))} · ${t.done?'마감':lab}</span>`}
+  return `<li class="item p${t.pri}${t.done?' done':''}" data-id="${esc(t.id)}">
+    <button class="chk" type="button" aria-label="${esc(t.title)} ${t.done?'완료 취소':'완료'}" data-act="tog"><i></i></button>
+    <div class="body" data-act="edit"><div class="t">${esc(t.title)}</div>
+      <div class="meta"><span class="tag cat">${esc(t.cat)}</span><span class="tag">${esc(PRI[t.pri])}</span>${t.who?`<span class="tag">${esc(t.who)}</span>`:''}${t.rep?`<span class="tag">${esc(REP[t.rep])} 반복</span>`:''}${t.subs.length?`<span class="tag">세부 ${t.subs.filter(s=>s.d).length}/${t.subs.length}</span>`:''}${dueTag}${t.done&&t.doneOn?`<span>${esc(fmt(t.doneOn))} 완료</span>`:''}</div>
+      ${t.note?`<div class="note">${esc(t.note)}</div>`:''}
+      ${t.subs.length&&!t.done?`<div class="prog"><b style="width:${Math.round(100*t.subs.filter(s=>s.d).length/t.subs.length)}%"></b></div><ul class="subs">${t.subs.map((s,i)=>`<li><button type="button" class="sb${s.d?' d':''}" data-act="sub" data-i="${i}"><i></i><span>${esc(s.t)}</span>${s.who||s.date?`<small>${[s.who,s.date?fmt(s.date):''].filter(Boolean).map(esc).join(' · ')}</small>`:''}</button></li>`).join('')}</ul>`:''}</div>
+    ${canWrite?'<button class="edit" type="button" data-act="edit">수정</button>':''}</li>`;
+}
+function render(){
+  const all=[...tasks.values()];
+  const people=WHO.filter(w=>all.some(t=>t.who===w));
+  if(who!=='전체'&&who!=='미정'&&!people.includes(who))who='전체';
+  const chipList=['전체',...people,...(all.some(t=>!t.who)?['미정']:[])];
+  $('whoChips').innerHTML=chipList.length>1?chipList.map(p=>`<button type="button" class="chip" aria-pressed="${p===who}" data-w="${esc(p)}">${p==='전체'?'모든 사람':esc(p)}</button>`).join(''):'';
+  const usedCats=CATS.filter(c=>all.some(t=>t.cat===c));
+  if(cat!=='전체'&&!usedCats.includes(cat))cat='전체';
+  $('catChips').innerHTML=usedCats.length>1?['전체',...usedCats].map(c=>`<button type="button" class="chip" aria-pressed="${c===cat}" data-c="${esc(c)}">${c==='전체'?'모든 종류':esc(c)}</button>`).join(''):'';
+  const view=all.filter(t=>(cat==='전체'||t.cat===cat)&&(who==='전체'||(who==='미정'?!t.who:t.who===who)));
+  const open=view.filter(t=>!t.done).sort(cmp), done=view.filter(t=>t.done).sort((a,b)=>(b.doneOn||'').localeCompare(a.doneOn||'')||b.created-a.created);
+  $('list').innerHTML=open.length?open.map(itemHTML).join(''):`<li class="empty">${all.length?(view.length<all.length&&!open.length?'이 조건에 맞는 남은 일이 없어요.':'남은 집안일이 없어요. 수고했어요!'):'아직 할 일이 없어요. 위에서 첫 집안일을 추가해 보세요.'}</li>`;
+  $('doneHead').hidden=!done.length;
+  $('toggleDone').textContent=`${showDone?'▾':'▸'} 완료한 일 ${done.length}개`;
+  $('clearDone').hidden=!canWrite||!showDone;
+  $('doneList').hidden=!showDone||!done.length;
+  $('doneList').innerHTML=showDone?done.map(itemHTML).join(''):'';
+  const openAll=all.filter(t=>!t.done);
+  $('sLeft').textContent=openAll.length;
+  $('sToday').textContent=openAll.filter(t=>t.due&&dday(t.due)>=0&&dday(t.due)<=1).length;
+  $('sLate').textContent=openAll.filter(t=>t.due&&dday(t.due)<0).length;
+}
+$('catChips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){cat=b.dataset.c;render()}});
+$('whoChips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){who=b.dataset.w;render()}});
+$('toggleDone').onclick=()=>{showDone=!showDone;try{localStorage.setItem('chore-done',showDone?'1':'0')}catch(x){}render()};
+
+/* ---- storage: shared db, or this device only ---- */
+const LKEY='chore-local-v1';
+function localSave(){try{localStorage.setItem(LKEY,JSON.stringify([...tasks.values()]));localStorage.setItem('chore-local-ev',JSON.stringify([...events.values()]))}catch(e){}}
+function localLoad(){try{for(const t of JSON.parse(localStorage.getItem(LKEY)||'[]'))tasks.set(t.id,clean(t)&&{id:t.id,...clean(t)});for(const v of JSON.parse(localStorage.getItem('chore-local-ev')||'[]'))events.set(v.id,{id:v.id,...cleanEv(v)})}catch(e){}}
+function clean(o){return{rep:REP[o.rep]?o.rep:'',title:String(o.title||'').slice(0,80),who:WHO.includes(o.who)?o.who:'',pri:[1,2,3].includes(Number(o.pri))?Number(o.pri):2,due:/^\d{4}-\d{2}-\d{2}$/.test(o.due||'')?o.due:'',note:String(o.note||'').slice(0,300),cat:CATS.includes(o.cat)?o.cat:'기타',subs:Array.isArray(o.subs)?o.subs.slice(0,30).map(s=>({t:String((s&&s.t)||'').slice(0,80),d:!!(s&&s.d),who:WHO.includes(s&&s.who)?s.who:'',date:/^\d{4}-\d{2}-\d{2}$/.test((s&&s.date)||'')?s.date:''})).filter(s=>s.t):[],done:!!o.done,doneOn:/^\d{4}-\d{2}-\d{2}$/.test(o.doneOn||'')?o.doneOn:(o.done&&Number(o.doneAt)?iso(new Date(Number(o.doneAt))):''),created:Number(o.created)||0}}
+function setSync(t){$('sync').textContent=t}
+function readOnly(msg){canWrite=false;$('addForm').hidden=true;$('addEv').hidden=true;$('foot').textContent=msg;renderAll()}
+
+async function write(id,data,coll='tasks'){
+  if(!canWrite)return;
+  const map=coll==='events'?events:tasks;
+  if(!db){if(data)map.set(id,{id,...data});else map.delete(id);localSave();renderAll();return}
+  const ref=doc(db,'families',FAM,coll,id);
+  try{data?await setDoc(ref,data):await deleteDoc(ref)}
+  catch(e){
+    if(e&&e.code==='permission-denied')flash('저장 권한이 없어요. 가족 링크로 다시 열어 주세요.');
+    else flash('저장하지 못했어요. 인터넷 연결을 확인해 주세요.');
+  }
+}
+function addRep(d,rep){const y=d.getFullYear(),m=d.getMonth(),dd=d.getDate();
+  if(rep==='daily')return new Date(y,m,dd+1);if(rep==='weekly')return new Date(y,m,dd+7);if(rep==='biweekly')return new Date(y,m,dd+14);
+  if(rep==='monthly'){const last=new Date(y,m+2,0).getDate();return new Date(y,m+1,Math.min(dd,last))}
+  if(rep==='yearly')return new Date(y+1,m,Math.min(dd,new Date(y+1,m+1,0).getDate()));return d}
+function spawnNext(t){if(!t.rep)return;let base=t.due?parseD(t.due):today(),nx=addRep(base,t.rep);while(nx<today())nx=addRep(nx,t.rep);
+  const n=clean({...strip(t),due:iso(nx),done:false,doneOn:'',subs:t.subs.map(s=>({t:s.t,who:s.who,d:false,date:''})),created:Date.now()});
+  write(newId(),n);flash(`다음 '${t.title}' ${fmt(n.due)}에 추가했어요`)}
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const strip=t=>{const{id,...rest}=t;return rest};
+
+$('addForm').addEventListener('submit',e=>{
+  e.preventDefault();const title=$('fTitle').value.trim();if(!title){$('fTitle').focus();return}
+  const t=clean({title,rep:$('fRep').value,cat:$('fCat').value,who:getWho($('fWho')),subs:addSubs,due:$('fDue').value,pri:segVal($('fPri'),'p'),note:$('fNote').value.trim(),created:Date.now()});
+  write(newId(),t);
+  addSubs=[];drawSubs($('fSubList'),addSubs);$('fSub').value='';$('fRep').value='';$('fTitle').value='';$('fDue').value='';$('fNote').value='';$('fNote').hidden=true;$('moreBtn').hidden=false;$('fTitle').focus();
+});
+function onListClick(e){
+  const el=e.target.closest('[data-act]');if(!el)return;const id=el.closest('.item').dataset.id;const t=tasks.get(id);if(!t)return;
+  if(!canWrite)return;
+  if(el.dataset.act==='sub'){const subs=t.subs.map(s=>({...s}));const i=Number(el.dataset.i);if(!subs[i])return;subs[i].d=!subs[i].d;if(subs[i].d&&!subs[i].date)subs[i].date=iso(today());
+    const allDone=subs.every(s=>s.d);write(id,{...strip(t),subs,done:allDone,doneOn:allDone?(t.doneOn||iso(today())):''});if(allDone){if(t.rep&&!t.done)spawnNext(t);else flash(`'${t.title}' 세부 할 일을 모두 끝냈어요`)}return}
+  if(el.dataset.act==='tog'){const n={...strip(t),done:!t.done,doneOn:t.done?'':iso(today())};write(id,n);if(!t.done)spawnNext(t)}
+  else openEdit(id);
+}
+$('list').addEventListener('click',onListClick);$('doneList').addEventListener('click',onListClick);
+
+function openEdit(id){const t=tasks.get(id);if(!t)return;editId=id;
+  $('eDone').checked=t.done;$('eDoneOn').value=t.doneOn;$('eDoneOn').disabled=!t.done;$('eRep').value=t.rep;$('eTitle').value=t.title;$('eCat').value=t.cat;setWho($('eWho'),t.who);editSubs=t.subs.map(s=>({...s}));drawSubs($('eSubList'),editSubs);$('eSub').value='';$('eDue').value=t.due;$('eNote').value=t.note;setSeg($('ePri'),'p',t.pri);
+  $('scrim').hidden=false;$('eTitle').focus()}
+const closeEdit=()=>{$('scrim').hidden=true;editId=null};
+$('eCancel').onclick=closeEdit;
+$('eDone').addEventListener('change',()=>{const c=$('eDone').checked;$('eDoneOn').disabled=!c;if(c&&!$('eDoneOn').value)$('eDoneOn').value=iso(today())});
+$('scrim').addEventListener('click',e=>{if(e.target===$('scrim'))closeEdit()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('scrim').hidden)closeEdit()});
+$('editForm').addEventListener('submit',e=>{e.preventDefault();const t=tasks.get(editId);if(!t)return closeEdit();
+  const title=$('eTitle').value.trim();if(!title){$('eTitle').focus();return}
+  const dn=$('eDone').checked;const rep=$('eRep').value;
+  if(dn&&!t.done)spawnNext({...t,rep,due:$('eDue').value});
+  write(editId,clean({...strip(t),rep,done:dn,doneOn:dn?($('eDoneOn').value||iso(today())):'',title,cat:$('eCat').value,who:getWho($('eWho')),subs:editSubs,due:$('eDue').value,pri:segVal($('ePri'),'p'),note:$('eNote').value.trim()}));closeEdit()});
+$('eDel').onclick=()=>{const t=tasks.get(editId);if(!t)return closeEdit();const id=editId;closeEdit();undo=[[id,strip(t),'tasks']];write(id,null);flash(`'${t.title}' 삭제함`,true)};
+$('clearDone').onclick=async()=>{const d=[...tasks.values()].filter(t=>t.done);undo=d.map(t=>[t.id,strip(t),'tasks']);for(const t of d)await write(t.id,null);flash(`완료한 일 ${d.length}개 지움`,true)};
+
+let toastT;
+function flash(msg,withUndo){$('toastMsg').textContent=msg;$('toastUndo').hidden=!withUndo;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{$('toast').hidden=true;undo=null},6000)}
+$('toastUndo').onclick=async()=>{const u=undo;undo=null;$('toast').hidden=true;if(u)for(const[id,d,c]of u)await write(id,d,c)};
+
+/* ---- 가족 캘린더 ---- */
+const EWHO=['아빠','엄마','같이','가족'], WLABEL={가족:'가족 전체'};
+let evOn=null, calM=(()=>{const d=today();return new Date(d.getFullYear(),d.getMonth(),1)})(), selDay=iso(today()), evId=null;
+function cleanEv(o){const tm=v=>/^\d{2}:\d{2}$/.test(v||'')?v:'';return{title:String(o.title||'').slice(0,80),date:/^\d{4}-\d{2}-\d{2}$/.test(o.date||'')?o.date:iso(today()),time:tm(o.time),end:tm(o.end),place:String(o.place||'').slice(0,80),who:EWHO.includes(o.who)?o.who:'',note:String(o.note||'').slice(0,300),rep:REP[o.rep]?o.rep:'',until:/^\d{4}-\d{2}-\d{2}$/.test(o.until||'')?o.until:'',skip:Array.isArray(o.skip)?o.skip.filter(s=>/^\d{4}-\d{2}-\d{2}$/.test(s)).slice(-200):[],created:Number(o.created)||0}}
+function occurs(v,k){if(k<v.date||(v.until&&k>v.until)||v.skip.includes(k))return false;if(!v.rep)return k===v.date;
+  const a=parseD(v.date),b=parseD(k),diff=Math.round((b-a)/864e5);
+  switch(v.rep){case'daily':return true;case'weekly':return diff%7===0;case'biweekly':return diff%14===0;
+    case'monthly':return a.getDate()===b.getDate();case'yearly':return a.getDate()===b.getDate()&&a.getMonth()===b.getMonth()}return false}
+function evsOn(k){return [...events.values()].filter(v=>occurs(v,k)).map(v=>({...v,on:k}))}
+const evCmp=(a,b)=>(a.on||a.date).localeCompare(b.on||b.date)||(a.time||'').localeCompare(b.time||'')||a.created-b.created;
+function evHTML(v){const meta=[v.place?'장소 '+v.place:'',v.who?(WLABEL[v.who]||v.who):'',v.rep?REP[v.rep]+' 반복':'',v.note].filter(Boolean).map(esc).join(' · ');
+  return `<li><button type="button" class="ev" data-w="${esc(v.who)}" data-ev="${esc(v.id)}" data-on="${esc(v.on||v.date)}"><span class="tm">${v.time?esc(v.time):'종일'}${v.end?`<small>~${esc(v.end)}</small>`:''}</span><span><span class="t">${esc(v.title)}</span>${meta?`<span class="m">${meta}</span>`:''}</span></button></li>`}
+function choreHTML(t){return `<li><div class="ev chore" data-w="${esc(t.who)}"><span class="tm"><small>집안일</small>마감</span><span><span class="t">${esc(t.title)}</span><span class="m">${esc([t.cat,t.who].filter(Boolean).join(' · '))}</span></span></div></li>`}
+function renderCal(){
+  const y=calM.getFullYear(),m=calM.getMonth();$('calTitle').textContent=`${y}년 ${m+1}월`;
+  const byDay={};
+  const dueDay={};for(const t of tasks.values())if(t.due&&!t.done)(dueDay[t.due]=dueDay[t.due]||[]).push(t);
+  const start=new Date(y,m,1-new Date(y,m,1).getDay()), tday=iso(today());let cells='';
+  const weeks=Math.ceil((new Date(y,m,1).getDay()+new Date(y,m+1,0).getDate())/7);
+  for(let i=0;i<weeks*7;i++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i),k=iso(d),list=(byDay[k]=evsOn(k)).sort(evCmp);
+    const dots=list.slice(0,4).map(v=>`<i data-w="${esc(v.who)}"></i>`).join('')+(dueDay[k]?'<i class="ch"></i>':'');
+    cells+=`<button type="button" class="day${d.getMonth()!==m?' out':''}${k===tday?' today':''}${k===selDay?' sel':''}${d.getDay()===0?' sun':''}${d.getDay()===6?' sat':''}" data-d="${k}" aria-label="${d.getMonth()+1}월 ${d.getDate()}일 일정 ${list.length}개"><span class="n">${d.getDate()}</span><span class="dots">${dots}</span></button>`}
+  $('calGrid').innerHTML='일월화수목금토'.split('').map(w=>`<div class="wd">${w}</div>`).join('')+cells;
+  $('dayTitle').textContent=fmt(selDay)+(selDay===tday?' 오늘':'');
+  const dl=(byDay[selDay]||evsOn(selDay)).sort(evCmp).map(evHTML).join('')+(dueDay[selDay]||[]).map(choreHTML).join('');
+  $('dayList').innerHTML=dl||'<li class="empty">이 날은 일정이 없어요.</li>';
+  const up=[];for(let i=0;i<=14;i++){const t0=today();up.push(...evsOn(iso(new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()+i))))}up.sort(evCmp);let html='',last='';
+  for(const v of up){if(v.on!==last){if(last)html+='</ul>';const n=dday(v.on);html+=`<div class="gdate">${esc(fmt(v.on))} · ${n===0?'오늘':n===1?'내일':n+'일 뒤'}</div><ul class="evs">`;last=v.on}html+=evHTML(v)}
+  $('upList').innerHTML=up.length?html+'</ul>':'<p class="empty">앞으로 2주 동안 일정이 없어요.</p>';
+}
+function renderAll(){render();renderCal()}
+$('prevM').onclick=()=>{calM=new Date(calM.getFullYear(),calM.getMonth()-1,1);renderCal()};
+$('nextM').onclick=()=>{calM=new Date(calM.getFullYear(),calM.getMonth()+1,1);renderCal()};
+$('todayM').onclick=()=>{const d=today();calM=new Date(d.getFullYear(),d.getMonth(),1);selDay=iso(d);renderCal()};
+$('calGrid').addEventListener('click',e=>{const b=e.target.closest('.day');if(!b)return;selDay=b.dataset.d;const d=parseD(selDay);if(d.getMonth()!==calM.getMonth())calM=new Date(d.getFullYear(),d.getMonth(),1);renderCal()});
+$('vWho').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setWho($('vWho'),b.getAttribute('aria-pressed')==='true'?'':b.dataset.w)});
+function openEv(id,on){const v=id?events.get(id):null;evId=v?id:null;evOn=on||null;
+  $('vRep').value=v?v.rep:'';$('vUntil').value=v?v.until:'';$('vUntilF').hidden=!$('vRep').value;$('vSkip').hidden=!(v&&v.rep&&on);$('vDel').textContent=v&&v.rep?'전체 삭제':'삭제';
+  $('vHead').textContent=v?'일정 고치기':'일정 추가';$('vDel').hidden=!v;
+  $('vTitle').value=v?v.title:'';$('vDate').value=v?v.date:selDay;$('vTime').value=v?v.time:'';$('vEnd').value=v?v.end:'';$('vPlace').value=v?v.place:'';$('vNote').value=v?v.note:'';setWho($('vWho'),v?v.who:'');
+  $('scrim2').hidden=false;$('vTitle').focus()}
+const closeEv=()=>{$('scrim2').hidden=true;evId=null};
+$('addEv').onclick=()=>{if(canWrite)openEv(null)};
+for(const el of [$('dayList'),$('upList')])el.addEventListener('click',e=>{const b=e.target.closest('[data-ev]');if(b&&canWrite)openEv(b.dataset.ev,b.dataset.on)});
+$('vCancel').onclick=closeEv;
+$('scrim2').addEventListener('click',e=>{if(e.target===$('scrim2'))closeEv()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('scrim2').hidden)closeEv()});
+$('evForm').addEventListener('submit',e=>{e.preventDefault();const title=$('vTitle').value.trim();if(!title){$('vTitle').focus();return}if(!$('vDate').value){$('vDate').focus();return}
+  const old=evId?events.get(evId):null;
+  const v=cleanEv({rep:$('vRep').value,until:$('vRep').value?$('vUntil').value:'',skip:old?old.skip:[],title,date:$('vDate').value,time:$('vTime').value,end:$('vEnd').value,place:$('vPlace').value.trim(),who:getWho($('vWho')),note:$('vNote').value.trim(),created:old?old.created:Date.now()});
+  write(evId||newId(),v,'events');if(!v.rep||!occurs(v,selDay))selDay=v.date;const d=parseD(v.date);calM=new Date(d.getFullYear(),d.getMonth(),1);closeEv();renderCal()});
+$('vRep').addEventListener('change',()=>{$('vUntilF').hidden=!$('vRep').value});
+$('vSkip').onclick=()=>{const v=events.get(evId);if(!v||!evOn)return closeEv();const id=evId,on=evOn;closeEv();undo=[[id,strip(v),'events']];write(id,{...strip(v),skip:[...v.skip,on]},'events');flash(`${fmt(on)} '${v.title}'만 뺐어요`,true)};
+$('vDel').onclick=()=>{const v=events.get(evId);if(!v)return closeEv();const id=evId;closeEv();undo=[[id,strip(v),'events']];write(id,null,'events');flash(`'${v.title}' 일정 삭제함`,true)};
+
+/* tabs */
+function showTab(t){const cal=t==='calendar';$('choresView').hidden=cal;$('calView').hidden=!cal;$('choreStats').hidden=cal;
+  $('tabSub').textContent=cal?'언제, 어디서, 누가, 무슨 일이 있는지 함께 봐요.':'할 일을 적고, 맡고, 끝나면 체크해요.';
+  for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-pressed',String(b.dataset.tab===(cal?'calendar':'chores')))}
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;try{history.replaceState(null,'','#'+b.dataset.tab)}catch(x){location.hash=b.dataset.tab}showTab(b.dataset.tab)});
+window.addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1));
+
+renderAll();
+setInterval(renderAll,60*60*1000);
+if(!FAM){readOnly('가족 링크(주소 끝에 ?k=가 붙은 링크)로 열어야 함께 쓸 수 있어요. 받은 링크를 다시 눌러 주세요.');setSync('가족 키가 없어요.')}
+else{
+  let ok=false;
+  const app=initializeApp(firebaseConfig);const auth=getAuth(app);db=getFirestore(app);
+  const timer=setTimeout(()=>{if(!ok)setSync('아직 연결하지 못했어요. 인터넷 연결을 확인해 주세요.')},10000);
+  signInAnonymously(auth).catch(e=>{clearTimeout(timer);setSync('연결하지 못했어요. 잠시 후 다시 열어 주세요.')});
+  let started=false;
+  onAuthStateChanged(auth,u=>{if(!u||started)return;started=true;
+    onSnapshot(collection(db,'families',FAM,'tasks'),{includeMetadataChanges:true},snap=>{
+      const m=new Map();snap.forEach(d=>m.set(d.id,{id:d.id,...clean(d.data())}));tasks=m;renderAll();
+      if(!snap.metadata.fromCache){ok=true;clearTimeout(timer);setSync('가족과 실시간으로 공유 중')}
+    },err=>{clearTimeout(timer);setSync(err&&err.code==='permission-denied'?'이 가족 키로는 열 수 없어요. 링크를 확인해 주세요.':'연결이 끊겼어요. 페이지를 다시 열어 주세요.')});
+    onSnapshot(collection(db,'families',FAM,'events'),snap=>{const m=new Map();snap.forEach(d=>m.set(d.id,{id:d.id,...cleanEv(d.data())}));events=m;renderCal()},err=>{});
+  });
+}
+}
+</script>
+</body>
+</html>
